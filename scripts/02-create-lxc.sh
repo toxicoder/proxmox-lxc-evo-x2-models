@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Create (or update) an LXC with Strix Halo iGPU device passthrough (/dev/kfd + /dev/dri).
+# Also bind-mounts a dedicated host directory for models so they survive container recreation.
 # Idempotent. Fully safe under `set -u` even when piped to bash.
 set -euo pipefail
 
@@ -29,8 +30,14 @@ STORAGE="${2:-local-lvm}"
 TEMPLATE_NAME="ubuntu-24.04-standard_24.04-2_amd64.tar.zst"
 HOSTNAME="evo-x2-llama"
 CONF="/etc/pve/lxc/${CTID}.conf"
+MODELS_HOST_DIR="/var/lib/evo-x2-models"   # dedicated host directory for all GGUFs
 
 log "Configuring LXC ${CTID} for EVO-X2 (storage=${STORAGE})"
+
+# Ensure dedicated models directory exists on the host
+mkdir -p "${MODELS_HOST_DIR}"
+chmod 755 "${MODELS_HOST_DIR}"
+log_ok "Models directory ready on host: ${MODELS_HOST_DIR}"
 
 # Ensure template is downloaded
 if ! pveam list local | grep -q "${TEMPLATE_NAME}"; then
@@ -94,6 +101,10 @@ fi
 
 log_ok "Mapped ${idx} device node(s)."
 
+# Bind-mount the dedicated models directory into the container at /models
+log "Configuring models bind-mount..."
+pct set "${CTID}" --mp0 "${MODELS_HOST_DIR},mp=/models" || log_warn "Failed to set mp0 (may already exist)"
+
 # cgroup2 allow rules for AMD devices (render + kfd)
 log "Adding cgroup2 device allow rules to ${CONF}..."
 {
@@ -116,5 +127,7 @@ else
 fi
 
 log_ok "LXC ${CTID} is ready."
+log "Models are stored on the host at: ${MODELS_HOST_DIR}"
+log "They appear inside the container at: /models"
 log "Enter with: pct enter ${CTID}"
 log "Then continue with container setup scripts (see README)."
