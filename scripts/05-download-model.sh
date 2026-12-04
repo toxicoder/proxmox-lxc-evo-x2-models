@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Download a specific GGUF model into /models (flat, no subdirs).
-# Skips if matching files already exist.
+# Migrates any existing copies from previous locations, then skips download if present.
 # Usage: ./05-download-model.sh qwen3.6-35b-a3b
 #        ./05-download-model.sh inkling-2-mini
 #        ./05-download-model.sh flint-v1.1
@@ -44,7 +44,49 @@ case "${MODEL}" in
     ;;
 esac
 
-# Skip if files already present
+# ---------------------------------------------------------------------------
+# Migrate existing GGUFs from previous locations into DEST
+# ---------------------------------------------------------------------------
+log "Checking for existing ${QUANT} GGUFs to migrate..."
+
+# Common previous locations (inside container before bind-mount, or other paths)
+OLD_SEARCH_PATHS=(
+  "/root"
+  "/opt"
+  "/tmp"
+  "/home"
+  "/var/tmp"
+)
+
+# Also search the whole container but exclude DEST and system dirs
+migrated=0
+while IFS= read -r -d '' f; do
+  # Skip if already in DEST
+  if [[ "${f}" == "${DEST}"/* ]]; then
+    continue
+  fi
+  base=$(basename "${f}")
+  dest_path="${DEST}/${base}"
+  if [[ ! -f "${dest_path}" ]]; then
+    log "Migrating ${f} -> ${dest_path}"
+    mv "${f}" "${dest_path}"
+    migrated=$((migrated + 1))
+  else
+    log_warn "Duplicate found, removing old copy: ${f}"
+    rm -f "${f}"
+  fi
+done < <(find "${OLD_SEARCH_PATHS[@]}" / -maxdepth 5 -name "*${QUANT}*.gguf" -type f \
+  ! -path "${DEST}/*" \
+  ! -path "/proc/*" ! -path "/sys/*" ! -path "/dev/*" \
+  -print0 2>/dev/null || true)
+
+if [[ ${migrated} -gt 0 ]]; then
+  log_ok "Migrated ${migrated} file(s) into ${DEST}"
+fi
+
+# ---------------------------------------------------------------------------
+# Skip download if files already present in DEST
+# ---------------------------------------------------------------------------
 EXISTING=$(find "${DEST}" -maxdepth 1 -name "*${QUANT}*.gguf" -type f 2>/dev/null | wc -l)
 if [[ "${EXISTING}" -ge 1 ]]; then
   log_ok "Model already present in ${DEST} (${EXISTING} file(s)). Skipping download."
@@ -52,12 +94,13 @@ if [[ "${EXISTING}" -ge 1 ]]; then
   exit 0
 fi
 
+# ---------------------------------------------------------------------------
+# Download
+# ---------------------------------------------------------------------------
 log "Downloading ${REPO} (${QUANT}) into ${DEST} (flat)..."
 
-# Prefer huggingface-cli; fall back to python that downloads all matching shards flat
 if command -v huggingface-cli >/dev/null 2>&1; then
   huggingface-cli download "${REPO}" --include "*${QUANT}*.gguf" --local-dir "${DEST}" --local-dir-use-symlinks False
-  # Flatten any nested files
   find "${DEST}" -name "*${QUANT}*.gguf" -type f -exec mv -f {} "${DEST}/" \;
 else
   pip3 install --break-system-packages -q huggingface_hub
@@ -75,12 +118,10 @@ print(f"Found {len(targets)} file(s) for {quant}")
 for f in sorted(targets):
     print(f"Downloading {f}...")
     path = hf_hub_download(repo_id=repo, filename=f, local_dir=dest, local_dir_use_symlinks=False)
-    # Move to flat dest if nested
     base = os.path.basename(path)
     final = os.path.join(dest, base)
     if path != final:
         shutil.move(path, final)
-        # Clean empty parent dirs
         parent = os.path.dirname(path)
         while parent != dest and not os.listdir(parent):
             os.rmdir(parent)
