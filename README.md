@@ -2,7 +2,7 @@
 
 Reproducible, idempotent setup for running an LXC container on Proxmox VE that serves high-quality GGUF models on the GMKtec EVO-X2 (AMD Ryzen AI Max+ 395 / Radeon 8060S / gfx1151, 128 GB unified memory).
 
-**Only one model is intended to run at a time** — this maximizes the ~256 GB/s bandwidth and gives clean testing flexibility.
+**Only one model runs at a time** — this maximizes the ~256 GB/s bandwidth. Multiple models can be kept on disk simultaneously for easy switching.
 
 **Tested style against:** Proxmox VE with modern kernels that support Strix Halo natively.
 
@@ -22,6 +22,17 @@ Reproducible, idempotent setup for running an LXC container on Proxmox VE that s
 - Concurrency figures assume `-fa on`, reasonable prompt lengths, and one model loaded. Higher concurrency is possible with shorter contexts.
 - To change context at runtime, edit `/opt/launch-llama.sh` or set the `CONTEXT` environment variable in the systemd unit, then `systemctl restart llama-server`.
 
+## Dedicated Models Storage
+
+Models are stored **outside** the container rootfs so they survive container recreation, deletion, or reinstalls.
+
+| Location | Path |
+|----------|------|
+| **Host (persistent)** | `/var/lib/evo-x2-models` |
+| **Inside container** | `/models` (bind-mounted) |
+
+The bootstrap / `02-create-lxc.sh` creates the host directory and configures the bind-mount automatically. You can download any combination of the four models into `/models`; only the one referenced by the systemd unit runs.
+
 ## Key Paths & Endpoints
 
 | Item | Value |
@@ -30,7 +41,8 @@ Reproducible, idempotent setup for running an LXC container on Proxmox VE that s
 | **Default Context Length** | **131,072 tokens (128k)** |
 | API Base URL | `http://<container-ip>:8080` |
 | Chat endpoint | `http://<container-ip>:8080/v1/chat/completions` |
-| Models directory | `/models` |
+| Models directory (container) | `/models` |
+| Models directory (host) | `/var/lib/evo-x2-models` |
 | Launch script | `/opt/launch-llama.sh` |
 | Systemd service | `llama-server` |
 | Default CTID | `300` |
@@ -48,7 +60,8 @@ Reproducible, idempotent setup for running an LXC container on Proxmox VE that s
 - **Auto-starts the model server on container boot** (systemd)
 - Shell access remains fully available via `pct enter`
 - Default context length: **128k**
-- Four registry images / model variants for easy switching
+- Four model variants for easy switching
+- **Dedicated models volume** independent of the container rootfs
 
 ## 1. Host Bootstrap
 
@@ -65,7 +78,7 @@ pct enter 300
 curl -fsSL "https://raw.githubusercontent.com/toxicoder/proxmox-lxc-evo-x2-models/main/scripts/03-container-setup.sh?$(date +%s)" | bash
 curl -fsSL "https://raw.githubusercontent.com/toxicoder/proxmox-lxc-evo-x2-models/main/scripts/04-install-llamacpp.sh?$(date +%s)" | bash
 
-# Download one model (only one at a time)
+# Download one or more models (they coexist on disk)
 curl -fsSL "https://raw.githubusercontent.com/toxicoder/proxmox-lxc-evo-x2-models/main/scripts/05-download-model.sh?$(date +%s)" | bash -s -- qwen3.6-35b-a3b
 # or: inkling-2-mini
 # or: flint-v1.1
@@ -86,14 +99,17 @@ systemctl restart llama-server
 
 ## Switching Models
 
-Stop the service, remove the current GGUF (or move it), download a different one, and restart:
+Multiple GGUFs can live side-by-side in `/models`. To switch the running model:
 
 ```bash
 systemctl stop llama-server
-rm /models/*.gguf
-# re-run 05-download-model.sh with a different model name
+# Edit the systemd unit or launch script to point at a different .gguf
+# (or set MODEL_FILE in the unit)
+systemctl daemon-reload
 systemctl start llama-server
 ```
+
+Or simply remove the currently referenced file and restart; the launch script picks the first `.gguf` it finds if `MODEL_FILE` is unset.
 
 ## Quick API Test
 
@@ -108,6 +124,7 @@ curl http://<container-ip>:8080/v1/models
 - ROCm/HIP path is the primary recommendation; Vulkan is available as a fallback in the build.
 - With 128 GB you can comfortably run the recommended Q4/Q5 quants + long context (including the larger Qwen4-35B-A3B).
 - Monitor with `rocminfo` (after `export HSA_OVERRIDE_GFX_VERSION=11.5.1`) and `htop` / `free -h` while testing concurrency.
+- Models live on the host at `/var/lib/evo-x2-models` and are bind-mounted into the container, so recreating the LXC does not require re-downloading.
 
 ## License
 
