@@ -1,0 +1,56 @@
+name: Build and Push EVO-X2 Model Images
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'docker/**'
+      - '.github/workflows/build-images.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - tag: qwen3.6-35b-a3b
+            model_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+            quant: UD-Q4_K_XL
+          - tag: inkling-2-mini
+            model_repo: unsloth/Inkling-2-Mini-GGUF
+            quant: UD-Q4_K_XL
+          - tag: flint-v1.1
+            model_repo: unsloth/flint-v1.1-GGUF
+            quant: UD-Q4_K_XL
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push ${{ matrix.tag }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ./docker
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/evo-x2-llama:${{ matrix.tag }}
+            ghcr.io/${{ github.repository_owner }}/evo-x2-llama:${{ matrix.tag }}-latest
+          build-args: |
+            MODEL_REPO=${{ matrix.model_repo }}
+            QUANT=${{ matrix.quant }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
