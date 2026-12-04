@@ -30,18 +30,22 @@ case "${MODEL}" in
   qwen3.6-35b-a3b)
     REPO="unsloth/Qwen3.6-35B-A3B-GGUF"
     QUANT="UD-Q4_K_XL"
+    NAME_PATTERN="Qwen3.6-35B-A3B"
     ;;
   inkling-2-mini)
     REPO="unsloth/Inkling-2-Mini-GGUF"
     QUANT="UD-Q4_K_XL"
+    NAME_PATTERN="Inkling-2-Mini"
     ;;
   flint-v1.1)
     REPO="unsloth/flint-v1.1-GGUF"
     QUANT="UD-Q4_K_XL"
+    NAME_PATTERN="flint-v1.1"
     ;;
   qwen4-35b-a3b)
     REPO="unsloth/Qwen4-35B-A3B-GGUF"
     QUANT="UD-Q4_K_XL"
+    NAME_PATTERN="Qwen4-35B-A3B"
     ;;
   *)
     die "Unknown model: ${MODEL}. Choose: qwen3.6-35b-a3b | inkling-2-mini | flint-v1.1 | qwen4-35b-a3b"
@@ -49,9 +53,9 @@ case "${MODEL}" in
 esac
 
 # ---------------------------------------------------------------------------
-# Migrate existing GGUFs from previous locations into DEST
+# Migrate existing GGUFs for this model from previous locations into DEST
 # ---------------------------------------------------------------------------
-log "Checking for existing ${QUANT} GGUFs to migrate..."
+log "Checking for existing ${NAME_PATTERN} GGUFs to migrate..."
 
 OLD_SEARCH_PATHS=(
   "/root"
@@ -76,7 +80,7 @@ while IFS= read -r -d '' f; do
     log_warn "Duplicate found, removing old copy: ${f}"
     rm -f "${f}" || true
   fi
-done < <(find "${OLD_SEARCH_PATHS[@]}" / -maxdepth 5 -name "*${QUANT}*.gguf" -type f \
+done < <(find "${OLD_SEARCH_PATHS[@]}" / -maxdepth 5 -name "*${NAME_PATTERN}*${QUANT}*.gguf" -type f \
   ! -path "${DEST}/*" \
   ! -path "/proc/*" ! -path "/sys/*" ! -path "/dev/*" \
   -print0 2>/dev/null || true)
@@ -86,12 +90,12 @@ if [[ ${migrated} -gt 0 ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Skip download if files already present in DEST
+# Skip download only if this specific model is already present in DEST
 # ---------------------------------------------------------------------------
-EXISTING=$(find "${DEST}" -maxdepth 1 -name "*${QUANT}*.gguf" -type f 2>/dev/null | wc -l)
+EXISTING=$(find "${DEST}" -maxdepth 1 -name "*${NAME_PATTERN}*${QUANT}*.gguf" -type f 2>/dev/null | wc -l)
 if [[ "${EXISTING}" -ge 1 ]]; then
-  log_ok "Model already present in ${DEST} (${EXISTING} file(s)). Skipping download."
-  ls -lh "${DEST}"/*${QUANT}*.gguf
+  log_ok "${MODEL} already present in ${DEST} (${EXISTING} file(s)). Skipping download."
+  ls -lh "${DEST}"/*${NAME_PATTERN}*${QUANT}*.gguf
   exit 0
 fi
 
@@ -102,7 +106,7 @@ log "Downloading ${REPO} (${QUANT}) into ${DEST} (flat)..."
 
 if command -v huggingface-cli >/dev/null 2>&1; then
   huggingface-cli download "${REPO}" --include "*${QUANT}*.gguf" --local-dir "${DEST}" --local-dir-use-symlinks False
-  find "${DEST}" -name "*${QUANT}*.gguf" -type f -exec mv -f {} "${DEST}/" \;
+  find "${DEST}" -name "*${NAME_PATTERN}*${QUANT}*.gguf" -type f -exec mv -f {} "${DEST}/" \;
 else
   pip3 install --break-system-packages -q huggingface_hub
   python3 - <<PY
@@ -132,4 +136,4 @@ PY
 fi
 
 log_ok "Model downloaded. Files in ${DEST}:"
-ls -lh "${DEST}"/*${QUANT}*.gguf 2>/dev/null || log_warn "No matching .gguf files found."
+ls -lh "${DEST}"/*${NAME_PATTERN}*${QUANT}*.gguf 2>/dev/null || log_warn "No matching .gguf files found."
