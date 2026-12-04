@@ -27,6 +27,9 @@ jobs:
           - tag: flint-v1.1
             model_repo: unsloth/flint-v1.1-GGUF
             quant: UD-Q4_K_XL
+          - tag: qwen4-35b-a3b
+            model_repo: unsloth/Qwen4-35B-A3B-GGUF
+            quant: UD-Q4_K_XL
 
     steps:
       - uses: actions/checkout@v4
