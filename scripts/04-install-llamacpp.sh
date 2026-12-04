@@ -86,11 +86,18 @@ cmake -B build -G Ninja \
 
 cmake --build build --config Release -j"$(nproc)" --target llama-server
 
+# Install binary
 install -m 755 build/bin/llama-server "${LLAMA_BIN}"
 
+# Install shared libraries (libllama-server-impl.so, libggml*.so, etc.)
+mkdir -p /usr/local/lib
+find build -name "*.so*" -type f -exec cp -a {} /usr/local/lib/ \;
+ldconfig
+
+# Cleanup
 rm -rf "${WORKDIR}"
 
-log_ok "llama-server installed to ${LLAMA_BIN}"
+log_ok "llama-server + shared libraries installed"
 if [[ "${ROCM_OK}" == "1" ]]; then
   log "Backend: HIP/ROCm (gfx1151)"
 else
