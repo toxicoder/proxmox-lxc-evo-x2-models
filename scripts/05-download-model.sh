@@ -8,6 +8,7 @@ set -euo pipefail
 
 log()       { echo -e "\033[0;34m[INFO]\033[0m $*"; }
 log_ok()    { echo -e "\033[0;32m[OK]\033[0m $*"; }
+log_warn()  { echo -e "\033[1;33m[WARN]\033[0m $*" >&2; }
 log_error() { echo -e "\033[0;31m[ERROR]\033[0m $*" >&2; }
 die()       { log_error "$*"; exit 1; }
 
@@ -44,25 +45,27 @@ esac
 
 log "Downloading ${REPO} (${QUANT}) into ${DEST}..."
 
-# Use huggingface-cli if available, otherwise python
+# Prefer huggingface-cli; fall back to python that downloads *all* matching shards
 if command -v huggingface-cli >/dev/null 2>&1; then
   huggingface-cli download "${REPO}" --include "*${QUANT}*.gguf" --local-dir "${DEST}" --local-dir-use-symlinks False
 else
-  pip3 install --break-system-packages huggingface_hub >/dev/null
+  pip3 install --break-system-packages -q huggingface_hub
   python3 - <<PY
 from huggingface_hub import hf_hub_download, list_repo_files
 import os
 repo = "${REPO}"
 quant = "${QUANT}"
 files = list_repo_files(repo)
-target = [f for f in files if quant in f and f.endswith(".gguf")]
-if not target:
+targets = [f for f in files if quant in f and f.endswith(".gguf")]
+if not targets:
     raise SystemExit(f"No GGUF matching {quant} found in {repo}")
-print(f"Downloading {target[0]}...")
-hf_hub_download(repo_id=repo, filename=target[0], local_dir="${DEST}", local_dir_use_symlinks=False)
+print(f"Found {len(targets)} file(s) for {quant}")
+for f in sorted(targets):
+    print(f"Downloading {f}...")
+    hf_hub_download(repo_id=repo, filename=f, local_dir="${DEST}", local_dir_use_symlinks=False)
 print("Done.")
 PY
 fi
 
 log_ok "Model downloaded. Files in ${DEST}:"
-ls -lh "${DEST}"/*.gguf 2>/dev/null || log_warn "No .gguf files found yet."
+ls -lh "${DEST}"/*${QUANT}*.gguf 2>/dev/null || log_warn "No matching .gguf files found."
