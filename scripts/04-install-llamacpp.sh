@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Build and install llama.cpp with HIP/ROCm for gfx1151 (Strix Halo).
+# Falls back to Vulkan if ROCm install fails.
 # Run INSIDE the LXC. Idempotent (skips rebuild if binary exists unless FORCE=1).
 set -euo pipefail
 
@@ -26,44 +27,73 @@ if [[ -x "${LLAMA_BIN}" && "${FORCE}" != "1" ]]; then
 fi
 
 log "Installing ROCm userspace (for HIP build)..."
-# Ensure keyrings dir exists
 mkdir -p /etc/apt/keyrings
 
-# AMD ROCm apt repo for noble
 if ! command -v gpg >/dev/null 2>&1; then
   apt-get update
   apt-get install -y --no-install-recommends gnupg
 fi
 
+# Remove Ubuntu packages that conflict with ROCm versions
+apt-get remove -y rocminfo hipcc rocm-cmake || true
+apt-get autoremove -y || true
+
 curl -fsSL https://repo.radeon.com/rocm/rocm.gpg.key | gpg --dearmor -o /etc/apt/keyrings/rocm.gpg
 echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rocm.gpg] https://repo.radeon.com/rocm/apt/latest noble main" > /etc/apt/sources.list.d/rocm.list
-apt-get update
-apt-get install -y --no-install-recommends rocm-hip-sdk rocm-smi rocminfo || log_warn "ROCm install had issues (continuing if possible)"
 
-export ROCM_PATH=/opt/rocm
-export PATH="${ROCM_PATH}/bin:${PATH}"
+# Pin ROCm repo higher than Ubuntu
+echo -e 'Package: *\nPin: release o=repo.radeon.com\nPin-Priority: 600' > /etc/apt/preferences.d/rocm-pin-600
+
+apt-get update
+
+ROCM_OK=0
+if apt-get install -y --no-install-recommends rocm-hip-sdk rocm-smi rocminfo; then
+  ROCM_OK=1
+  log_ok "ROCm HIP SDK installed"
+else
+  log_warn "ROCm install failed (dependency conflicts). Falling back to Vulkan."
+fi
+
 export HSA_OVERRIDE_GFX_VERSION=11.5.1
 
-log "Cloning and building llama.cpp (HIP, gfx1151)..."
+if [[ "${ROCM_OK}" == "1" ]]; then
+  export ROCM_PATH=/opt/rocm
+  export PATH="${ROCM_PATH}/bin:${PATH}"
+  BUILD_FLAGS=(
+    -DGGML_HIP=ON
+    -DGPU_TARGETS=gfx1151
+    -DGGML_HIP_ROCWMMA_FATTN=ON
+    -DGGML_HIP_NO_VMM=ON
+  )
+  log "Building llama.cpp with HIP/ROCm (gfx1151)..."
+else
+  # Ensure Vulkan packages
+  apt-get install -y --no-install-recommends libvulkan-dev vulkan-tools mesa-vulkan-drivers || true
+  BUILD_FLAGS=(
+    -DGGML_VULKAN=ON
+  )
+  log "Building llama.cpp with Vulkan fallback..."
+fi
+
 WORKDIR="/opt/llama.cpp-build"
 rm -rf "${WORKDIR}"
 git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "${WORKDIR}"
 cd "${WORKDIR}"
 
 cmake -B build -G Ninja \
-  -DGGML_HIP=ON \
-  -DGPU_TARGETS=gfx1151 \
-  -DGGML_HIP_ROCWMMA_FATTN=ON \
-  -DGGML_HIP_NO_VMM=ON \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DLLAMA_CURL=ON
+  "${BUILD_FLAGS[@]}" \
+  -DCMAKE_BUILD_TYPE=Release
 
 cmake --build build --config Release -j"$(nproc)" --target llama-server
 
 install -m 755 build/bin/llama-server "${LLAMA_BIN}"
 
-# Cleanup
 rm -rf "${WORKDIR}"
 
 log_ok "llama-server installed to ${LLAMA_BIN}"
+if [[ "${ROCM_OK}" == "1" ]]; then
+  log "Backend: HIP/ROCm (gfx1151)"
+else
+  log "Backend: Vulkan (fallback)"
+fi
 log "Verify with: llama-server --help | head"
