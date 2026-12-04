@@ -22,7 +22,11 @@ apt-get update
 apt-get install -y --no-install-recommends \
   build-essential cmake ninja-build git wget curl ca-certificates \
   libcurl4-openssl-dev pkg-config python3 python3-pip python3-venv \
-  sudo
+  sudo gnupg software-properties-common
+
+# Ensure apt keyrings directory exists (needed for ROCm)
+mkdir -p /etc/apt/keyrings
+chmod 755 /etc/apt/keyrings
 
 # Ensure render/video groups exist and root is in them
 getent group render >/dev/null || groupadd render
