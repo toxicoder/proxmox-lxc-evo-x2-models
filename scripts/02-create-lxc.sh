@@ -37,10 +37,11 @@ MODELS_HOST_DIR="/var/lib/vz/evo-x2-models"
 
 log "Configuring LXC ${CTID} for EVO-X2 (storage=${STORAGE})"
 
-# Ensure the shared models directory exists and is writable
+# Ensure the shared models directory exists and is writable by unprivileged containers
 mkdir -p "${MODELS_HOST_DIR}"
-chmod 755 "${MODELS_HOST_DIR}"
-log_ok "Shared models directory ready: ${MODELS_HOST_DIR}"
+# World-writable so unprivileged container root (mapped uid) can write
+chmod 1777 "${MODELS_HOST_DIR}"
+log_ok "Shared models directory ready (1777): ${MODELS_HOST_DIR}"
 
 # Ensure template is downloaded
 if ! pveam list local | grep -q "${TEMPLATE_NAME}"; then
