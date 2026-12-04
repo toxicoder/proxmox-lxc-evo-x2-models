@@ -22,16 +22,22 @@ Reproducible, idempotent setup for running an LXC container on Proxmox VE that s
 - Concurrency figures assume `-fa on`, reasonable prompt lengths, and one model loaded. Higher concurrency is possible with shorter contexts.
 - To change context at runtime, edit `/opt/launch-llama.sh` or set the `CONTEXT` environment variable in the systemd unit, then `systemctl restart llama-server`.
 
-## Dedicated Models Storage
+## Shared Models Storage
 
-Models are stored **outside** the container rootfs so they survive container recreation, deletion, or reinstalls.
+Models live in a **Proxmox-managed shared directory** that can be mounted into any number of containers at the same time. They survive container recreation, deletion, or reinstalls.
 
 | Location | Path |
 |----------|------|
-| **Host (persistent)** | `/var/lib/evo-x2-models` |
-| **Inside container** | `/models` (bind-mounted) |
+| **Host (persistent, shared)** | `/var/lib/vz/evo-x2-models` |
+| **Inside container** | `/models` (Proxmox mount point) |
 
-The bootstrap / `02-create-lxc.sh` creates the host directory and configures the bind-mount automatically. You can download any combination of the four models into `/models`; only the one referenced by the systemd unit runs.
+The bootstrap / `02-create-lxc.sh` creates the directory and configures the mount point automatically. You can attach the same directory to additional containers with:
+
+```bash
+pct set <CTID> --mp0 /var/lib/vz/evo-x2-models,mp=/models
+```
+
+You can download any combination of the four models into `/models`; only the one referenced by the systemd unit runs.
 
 ## Key Paths & Endpoints
 
@@ -42,7 +48,7 @@ The bootstrap / `02-create-lxc.sh` creates the host directory and configures the
 | API Base URL | `http://<container-ip>:8080` |
 | Chat endpoint | `http://<container-ip>:8080/v1/chat/completions` |
 | Models directory (container) | `/models` |
-| Models directory (host) | `/var/lib/evo-x2-models` |
+| Models directory (host, shared) | `/var/lib/vz/evo-x2-models` |
 | Launch script | `/opt/launch-llama.sh` |
 | Systemd service | `llama-server` |
 | Default CTID | `300` |
@@ -61,7 +67,7 @@ The bootstrap / `02-create-lxc.sh` creates the host directory and configures the
 - Shell access remains fully available via `pct enter`
 - Default context length: **128k**
 - Four model variants for easy switching
-- **Dedicated models volume** independent of the container rootfs
+- **Shared models directory** (Proxmox mount point) usable by multiple containers
 
 ## 1. Host Bootstrap
 
@@ -124,7 +130,7 @@ curl http://<container-ip>:8080/v1/models
 - ROCm/HIP path is the primary recommendation; Vulkan is available as a fallback in the build.
 - With 128 GB you can comfortably run the recommended Q4/Q5 quants + long context (including the larger Qwen4-35B-A3B).
 - Monitor with `rocminfo` (after `export HSA_OVERRIDE_GFX_VERSION=11.5.1`) and `htop` / `free -h` while testing concurrency.
-- Models live on the host at `/var/lib/evo-x2-models` and are bind-mounted into the container, so recreating the LXC does not require re-downloading.
+- Models live in the shared host directory `/var/lib/vz/evo-x2-models` and are mounted into containers via a Proxmox mount point. Recreating an LXC does not require re-downloading, and the same directory can be shared across multiple containers.
 
 ## License
 
