@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Download a specific GGUF model into /models (flat, no subdirs).
+# Skips if matching files already exist.
 # Usage: ./05-download-model.sh qwen3.6-35b-a3b
 #        ./05-download-model.sh inkling-2-mini
 #        ./05-download-model.sh flint-v1.1
@@ -42,6 +43,14 @@ case "${MODEL}" in
     die "Unknown model: ${MODEL}. Choose: qwen3.6-35b-a3b | inkling-2-mini | flint-v1.1 | qwen4-35b-a3b"
     ;;
 esac
+
+# Skip if files already present
+EXISTING=$(find "${DEST}" -maxdepth 1 -name "*${QUANT}*.gguf" -type f 2>/dev/null | wc -l)
+if [[ "${EXISTING}" -ge 1 ]]; then
+  log_ok "Model already present in ${DEST} (${EXISTING} file(s)). Skipping download."
+  ls -lh "${DEST}"/*${QUANT}*.gguf
+  exit 0
+fi
 
 log "Downloading ${REPO} (${QUANT}) into ${DEST} (flat)..."
 
