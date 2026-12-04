@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download a specific GGUF model into /models.
+# Download a specific GGUF model into /models (flat, no subdirs).
 # Usage: ./05-download-model.sh qwen3.6-35b-a3b
 #        ./05-download-model.sh inkling-2-mini
 #        ./05-download-model.sh flint-v1.1
@@ -43,18 +43,21 @@ case "${MODEL}" in
     ;;
 esac
 
-log "Downloading ${REPO} (${QUANT}) into ${DEST}..."
+log "Downloading ${REPO} (${QUANT}) into ${DEST} (flat)..."
 
-# Prefer huggingface-cli; fall back to python that downloads *all* matching shards
+# Prefer huggingface-cli; fall back to python that downloads all matching shards flat
 if command -v huggingface-cli >/dev/null 2>&1; then
   huggingface-cli download "${REPO}" --include "*${QUANT}*.gguf" --local-dir "${DEST}" --local-dir-use-symlinks False
+  # Flatten any nested files
+  find "${DEST}" -name "*${QUANT}*.gguf" -type f -exec mv -f {} "${DEST}/" \;
 else
   pip3 install --break-system-packages -q huggingface_hub
   python3 - <<PY
 from huggingface_hub import hf_hub_download, list_repo_files
-import os
+import os, shutil
 repo = "${REPO}"
 quant = "${QUANT}"
+dest = "${DEST}"
 files = list_repo_files(repo)
 targets = [f for f in files if quant in f and f.endswith(".gguf")]
 if not targets:
@@ -62,7 +65,17 @@ if not targets:
 print(f"Found {len(targets)} file(s) for {quant}")
 for f in sorted(targets):
     print(f"Downloading {f}...")
-    hf_hub_download(repo_id=repo, filename=f, local_dir="${DEST}", local_dir_use_symlinks=False)
+    path = hf_hub_download(repo_id=repo, filename=f, local_dir=dest, local_dir_use_symlinks=False)
+    # Move to flat dest if nested
+    base = os.path.basename(path)
+    final = os.path.join(dest, base)
+    if path != final:
+        shutil.move(path, final)
+        # Clean empty parent dirs
+        parent = os.path.dirname(path)
+        while parent != dest and not os.listdir(parent):
+            os.rmdir(parent)
+            parent = os.path.dirname(parent)
 print("Done.")
 PY
 fi
