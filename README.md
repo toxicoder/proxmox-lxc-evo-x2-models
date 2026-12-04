@@ -13,6 +13,7 @@ Reproducible, idempotent setup for running an LXC container on Proxmox VE that s
 | **Qwen3.6-35B-A3B** | `unsloth/Qwen3.6-35B-A3B-GGUF` | `UD-Q4_K_XL` | ~22.4 GB |
 | **Inkling-2-Mini** | `unsloth/Inkling-2-Mini-GGUF` | `UD-Q4_K_XL` | 17.63 GB |
 | **Flint v1.1** | `unsloth/flint-v1.1-GGUF` | `UD-Q4_K_XL` | ~25.1 GB |
+| **Qwen4-35B-A3B** | `unsloth/Qwen4-35B-A3B-GGUF` | `UD-Q4_K_XL` | ~36.2 GB |
 
 ## Key Paths & Endpoints
 
@@ -40,7 +41,7 @@ Reproducible, idempotent setup for running an LXC container on Proxmox VE that s
 - **Auto-starts the model server on container boot** (systemd)
 - Shell access remains fully available via `pct enter`
 - Default context length: **128k**
-- Three registry images / model variants for easy switching
+- Four registry images / model variants for easy switching
 
 ## 1. Host Bootstrap
 
@@ -61,6 +62,7 @@ curl -fsSL "https://raw.githubusercontent.com/toxicoder/proxmox-lxc-evo-x2-model
 curl -fsSL "https://raw.githubusercontent.com/toxicoder/proxmox-lxc-evo-x2-models/main/scripts/05-download-model.sh?$(date +%s)" | bash -s -- qwen3.6-35b-a3b
 # or: inkling-2-mini
 # or: flint-v1.1
+# or: qwen4-35b-a3b
 
 curl -fsSL "https://raw.githubusercontent.com/toxicoder/proxmox-lxc-evo-x2-models/main/scripts/launch-llama.sh?$(date +%s)" -o /opt/launch-llama.sh
 chmod +x /opt/launch-llama.sh
@@ -97,7 +99,7 @@ curl http://<container-ip>:8080/v1/models
 - Prefer recent kernels so `amdgpu` supports gfx1151 natively.
 - Set BIOS VGM / GTT high enough (96 GB+ recommended) so the iGPU can address most of the 128 GB.
 - ROCm/HIP path is the primary recommendation; Vulkan is available as a fallback in the build.
-- With 128 GB you can comfortably run the recommended Q4/Q5 quants + long context.
+- With 128 GB you can comfortably run the recommended Q4/Q5 quants + long context (including the larger Qwen4-35B-A3B).
 
 ## License
 
