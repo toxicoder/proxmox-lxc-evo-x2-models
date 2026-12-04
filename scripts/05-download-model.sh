@@ -20,7 +20,11 @@ fi
 MODEL="${1:?Usage: $0 <model>   (qwen3.6-35b-a3b | inkling-2-mini | flint-v1.1 | qwen4-35b-a3b)}"
 DEST="/models"
 
-mkdir -p "${DEST}"
+mkdir -p "${DEST}" || die "Cannot create ${DEST} (permissions?)"
+
+# Keep Hugging Face cache off the (possibly restricted) models mount
+export HF_HOME="/root/.cache/huggingface"
+mkdir -p "${HF_HOME}"
 
 case "${MODEL}" in
   qwen3.6-35b-a3b)
@@ -49,7 +53,6 @@ esac
 # ---------------------------------------------------------------------------
 log "Checking for existing ${QUANT} GGUFs to migrate..."
 
-# Common previous locations (inside container before bind-mount, or other paths)
 OLD_SEARCH_PATHS=(
   "/root"
   "/opt"
@@ -58,10 +61,8 @@ OLD_SEARCH_PATHS=(
   "/var/tmp"
 )
 
-# Also search the whole container but exclude DEST and system dirs
 migrated=0
 while IFS= read -r -d '' f; do
-  # Skip if already in DEST
   if [[ "${f}" == "${DEST}"/* ]]; then
     continue
   fi
@@ -69,11 +70,11 @@ while IFS= read -r -d '' f; do
   dest_path="${DEST}/${base}"
   if [[ ! -f "${dest_path}" ]]; then
     log "Migrating ${f} -> ${dest_path}"
-    mv "${f}" "${dest_path}"
+    mv "${f}" "${dest_path}" || log_warn "Could not move ${f}"
     migrated=$((migrated + 1))
   else
     log_warn "Duplicate found, removing old copy: ${f}"
-    rm -f "${f}"
+    rm -f "${f}" || true
   fi
 done < <(find "${OLD_SEARCH_PATHS[@]}" / -maxdepth 5 -name "*${QUANT}*.gguf" -type f \
   ! -path "${DEST}/*" \
@@ -123,7 +124,7 @@ for f in sorted(targets):
     if path != final:
         shutil.move(path, final)
         parent = os.path.dirname(path)
-        while parent != dest and not os.listdir(parent):
+        while parent != dest and os.path.isdir(parent) and not os.listdir(parent):
             os.rmdir(parent)
             parent = os.path.dirname(parent)
 print("Done.")
