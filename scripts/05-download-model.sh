@@ -3,6 +3,7 @@
 # Usage: ./05-download-model.sh qwen3.6-35b-a3b
 #        ./05-download-model.sh inkling-2-mini
 #        ./05-download-model.sh flint-v1.1
+#        ./05-download-model.sh qwen4-35b-a3b
 set -euo pipefail
 
 log()       { echo -e "\033[0;34m[INFO]\033[0m $*"; }
@@ -14,7 +15,7 @@ if [[ $EUID -ne 0 ]]; then
   die "Run as root inside the container."
 fi
 
-MODEL="${1:?Usage: $0 <model>   (qwen3.6-35b-a3b | inkling-2-mini | flint-v1.1)}"
+MODEL="${1:?Usage: $0 <model>   (qwen3.6-35b-a3b | inkling-2-mini | flint-v1.1 | qwen4-35b-a3b)}"
 DEST="/models"
 
 mkdir -p "${DEST}"
@@ -32,8 +33,12 @@ case "${MODEL}" in
     REPO="unsloth/flint-v1.1-GGUF"
     QUANT="UD-Q4_K_XL"
     ;;
+  qwen4-35b-a3b)
+    REPO="unsloth/Qwen4-35B-A3B-GGUF"
+    QUANT="UD-Q4_K_XL"
+    ;;
   *)
-    die "Unknown model: ${MODEL}. Choose: qwen3.6-35b-a3b | inkling-2-mini | flint-v1.1"
+    die "Unknown model: ${MODEL}. Choose: qwen3.6-35b-a3b | inkling-2-mini | flint-v1.1 | qwen4-35b-a3b"
     ;;
 esac
 
