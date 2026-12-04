@@ -8,12 +8,19 @@ Reproducible, idempotent setup for running an LXC container on Proxmox VE that s
 
 ## Models (Unsloth Dynamic quants)
 
-| Model | HF Repo | Recommended Quant | Approx Size |
-|-------|---------|-------------------|-------------|
-| **Qwen3.6-35B-A3B** | `unsloth/Qwen3.6-35B-A3B-GGUF` | `UD-Q4_K_XL` | ~22.4 GB |
-| **Inkling-2-Mini** | `unsloth/Inkling-2-Mini-GGUF` | `UD-Q4_K_XL` | 17.63 GB |
-| **Flint v1.1** | `unsloth/flint-v1.1-GGUF` | `UD-Q4_K_XL` | ~25.1 GB |
-| **Qwen4-35B-A3B** | `unsloth/Qwen4-35B-A3B-GGUF` | `UD-Q4_K_XL` | ~36.2 GB |
+| Model | HF Repo | Recommended Quant | Approx Size | Practical Context | Max Concurrent (128k) |
+|-------|---------|-------------------|-------------|-------------------|-----------------------|
+| **Qwen3.6-35B-A3B** | `unsloth/Qwen3.6-35B-A3B-GGUF` | `UD-Q4_K_XL` | ~22.4 GB | 128k comfortable | 4–6 |
+| **Inkling-2-Mini** | `unsloth/Inkling-2-Mini-GGUF` | `UD-Q4_K_XL` | 17.63 GB | 128k comfortable | 6–8 |
+| **Flint v1.1** | `unsloth/flint-v1.1-GGUF` | `UD-Q4_K_XL` | ~25.1 GB | 128k comfortable | 4–6 |
+| **Qwen4-35B-A3B** | `unsloth/Qwen4-35B-A3B-GGUF` | `UD-Q4_K_XL` | ~36.2 GB | 64k–128k | 2–4 |
+
+### Context & Concurrency Notes (EVO-X2, 128 GB unified)
+
+- Default in the launch script is **131072** (128k). All four models fit this on 128 GB with the recommended Q4 quants.
+- Qwen4-35B-A3B is the largest; at full 128k you may want to drop to 64k–96k under heavy concurrent load to keep headroom.
+- Concurrency figures assume `-fa on`, reasonable prompt lengths, and one model loaded. Higher concurrency is possible with shorter contexts.
+- To change context at runtime, edit `/opt/launch-llama.sh` or set the `CONTEXT` environment variable in the systemd unit, then `systemctl restart llama-server`.
 
 ## Key Paths & Endpoints
 
@@ -100,6 +107,7 @@ curl http://<container-ip>:8080/v1/models
 - Set BIOS VGM / GTT high enough (96 GB+ recommended) so the iGPU can address most of the 128 GB.
 - ROCm/HIP path is the primary recommendation; Vulkan is available as a fallback in the build.
 - With 128 GB you can comfortably run the recommended Q4/Q5 quants + long context (including the larger Qwen4-35B-A3B).
+- Monitor with `rocminfo` (after `export HSA_OVERRIDE_GFX_VERSION=11.5.1`) and `htop` / `free -h` while testing concurrency.
 
 ## License
 
