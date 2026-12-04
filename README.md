@@ -95,6 +95,41 @@ chmod +x /opt/launch-llama.sh
 curl -fsSL "https://raw.githubusercontent.com/toxicoder/proxmox-lxc-evo-x2-models/main/scripts/06-enable-autostart.sh?$(date +%s)" | bash
 ```
 
+## Choosing Which Model Runs
+
+Multiple GGUFs can live side-by-side in `/models`. The running model is controlled by the `MODEL_FILE` environment variable in the systemd unit.
+
+### List available models
+```bash
+ls -lh /models/*.gguf
+```
+
+### Switch the running model (recommended)
+```bash
+# Stop the service
+systemctl stop llama-server
+
+# Point at the model you want (example: Qwen4)
+systemctl set-environment MODEL_FILE=/models/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+
+# Or edit the unit directly
+systemctl edit llama-server
+# add under [Service]:
+# Environment="MODEL_FILE=/models/YourChosenModel-00001-of-00002.gguf"
+
+systemctl daemon-reload
+systemctl start llama-server
+```
+
+### One-shot manual launch (no systemd)
+```bash
+export HSA_OVERRIDE_GFX_VERSION=11.5.1
+export MODEL_FILE=/models/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+/opt/launch-llama.sh
+```
+
+If `MODEL_FILE` is unset, the launch script falls back to the first `.gguf` it finds in `/models`.
+
 ## Service Management (inside container)
 
 ```bash
@@ -102,20 +137,6 @@ systemctl status llama-server
 journalctl -u llama-server -f
 systemctl restart llama-server
 ```
-
-## Switching Models
-
-Multiple GGUFs can live side-by-side in `/models`. To switch the running model:
-
-```bash
-systemctl stop llama-server
-# Edit the systemd unit or launch script to point at a different .gguf
-# (or set MODEL_FILE in the unit)
-systemctl daemon-reload
-systemctl start llama-server
-```
-
-Or simply remove the currently referenced file and restart; the launch script picks the first `.gguf` it finds if `MODEL_FILE` is unset.
 
 ## Quick API Test
 
