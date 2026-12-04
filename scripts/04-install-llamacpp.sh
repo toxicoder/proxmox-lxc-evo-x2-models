@@ -26,7 +26,15 @@ if [[ -x "${LLAMA_BIN}" && "${FORCE}" != "1" ]]; then
 fi
 
 log "Installing ROCm userspace (for HIP build)..."
+# Ensure keyrings dir exists
+mkdir -p /etc/apt/keyrings
+
 # AMD ROCm apt repo for noble
+if ! command -v gpg >/dev/null 2>&1; then
+  apt-get update
+  apt-get install -y --no-install-recommends gnupg
+fi
+
 curl -fsSL https://repo.radeon.com/rocm/rocm.gpg.key | gpg --dearmor -o /etc/apt/keyrings/rocm.gpg
 echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rocm.gpg] https://repo.radeon.com/rocm/apt/latest noble main" > /etc/apt/sources.list.d/rocm.list
 apt-get update
