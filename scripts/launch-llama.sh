@@ -3,6 +3,9 @@
 # Used by systemd or can be run manually.
 set -euo pipefail
 
+# Ensure shared libraries are found (installed to /usr/local/lib)
+export LD_LIBRARY_PATH="/usr/local/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+
 MODEL_FILE="${MODEL_FILE:-$(ls /models/*.gguf 2>/dev/null | head -1)}"
 CONTEXT="${CONTEXT:-131072}"
 
