@@ -48,7 +48,9 @@ else
 fi
 
 # Suggest GTT / VGM notes
-log "Note: For best results on 128 GB EVO-X2, set BIOS VGM / GTT high (ideally 96 GB+)."
-log "On the host you can also try: echo 1048576 > /sys/module/amdgpu/parameters/gttsize  (if supported)"
+log "Note: For best results on 128 GB EVO-X2, use a small BIOS UMA Frame Buffer"
+log "and raise the dynamic TTM limit. Run:"
+log "  sudo ./scripts/00-set-ttm-limit.sh 100"
+log "See docs/setup.md for the full procedure."
 
 log_ok "Host preparation complete."

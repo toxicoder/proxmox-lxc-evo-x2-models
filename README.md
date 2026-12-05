@@ -6,6 +6,18 @@ Reproducible, idempotent setup for running an LXC container on Proxmox VE that s
 
 **Tested style against:** Proxmox VE with modern kernels that support Strix Halo natively.
 
+## Quick Start
+
+For the complete recommended setup (BIOS UMA + TTM/GTT + LXC), see **[docs/setup.md](docs/setup.md)**.
+
+The most important host-side step is raising the dynamic GPU memory limit:
+
+```bash
+sudo ./scripts/00-set-ttm-limit.sh 100   # ~100 GB shared via GTT
+# then reboot and verify
+sudo ./scripts/00-set-ttm-limit.sh --verify
+```
+
 ## Models (Unsloth Dynamic quants)
 
 | Model | HF Repo | Recommended Quant | Approx Size | Practical Context | Max Concurrent (128k) |
