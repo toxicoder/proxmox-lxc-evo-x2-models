@@ -21,12 +21,12 @@ LAUNCH_SCRIPT="/opt/launch-llama.sh"
 SERVICE_NAME="llama-server"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 
-# Download launch script if missing
-if [[ ! -x "${LAUNCH_SCRIPT}" ]]; then
-  log "Fetching launch script..."
-  curl -fsSL "https://raw.githubusercontent.com/toxicoder/proxmox-lxc-evo-x2-models/main/scripts/launch-llama.sh" -o "${LAUNCH_SCRIPT}"
-  chmod +x "${LAUNCH_SCRIPT}"
-fi
+# Download launch script if missing or force update
+log "Fetching latest launch script..."
+curl -fsSL -H "Cache-Control: no-cache" \
+  "https://raw.githubusercontent.com/toxicoder/proxmox-lxc-evo-x2-models/main/scripts/launch-llama.sh?cb=$(date +%s)" \
+  -o "${LAUNCH_SCRIPT}"
+chmod +x "${LAUNCH_SCRIPT}"
 
 # Find a GGUF
 MODEL_FILE=$(ls /models/*.gguf 2>/dev/null | head -1 || true)
@@ -47,6 +47,7 @@ Type=simple
 User=root
 Environment="MODEL_FILE=${MODEL_FILE}"
 Environment="HSA_OVERRIDE_GFX_VERSION=11.5.1"
+Environment="LD_LIBRARY_PATH=/usr/local/lib"
 ExecStart=${LAUNCH_SCRIPT}
 Restart=on-failure
 RestartSec=10
